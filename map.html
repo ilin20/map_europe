@@ -1,0 +1,138 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Custom Pins Map</title>
+
+  <!-- Leaflet -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Leaflet.draw (for drawing/editing lines) -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css"
+  />
+  <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+
+  <style>
+    body { margin: 0; font-family: system-ui, Arial; }
+    #topbar {
+      padding: 10px; display: grid; gap: 8px;
+      grid-template-columns: 1fr 160px 180px auto;
+      align-items: center;
+    }
+    #map { height: calc(100vh - 58px); }
+
+    /* Simple colored pin built with CSS (DivIcon) */
+    .pin {
+      width: 18px; height: 18px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      border: 2px solid #111;
+      position: relative;
+    }
+    .pin::after {
+      content: "";
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #fff; position: absolute; top: 3px; left: 3px;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="topbar">
+    <input id="q" placeholder="Type a place (e.g., 'Eiffel Tower')" />
+    <input id="label" placeholder="Pin label" />
+    <select id="color">
+      <option value="#e11d48">Red</option>
+      <option value="#2563eb">Blue</option>
+      <option value="#16a34a">Green</option>
+      <option value="#f59e0b">Orange</option>
+      <option value="#a855f7">Purple</option>
+      <option value="#111827">Black</option>
+    </select>
+    <button id="add">Add pin</button>
+  </div>
+
+  <div id="map"></div>
+
+  <script>
+    // Map
+    const map = L.map("map").setView([48.8584, 2.2945], 5);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    // Layer to store pins + drawn shapes
+    const pinsLayer = L.featureGroup().addTo(map);
+    const drawnItems = L.featureGroup().addTo(map);
+
+    // Drawing controls (lines/polylines + edit)
+    const drawControl = new L.Control.Draw({
+      edit: { featureGroup: drawnItems },
+      draw: {
+        polygon: false,
+        rectangle: false,
+        circle: false,
+        circlemarker: false,
+        marker: false, // we manage our own pins
+      }
+    });
+    map.addControl(drawControl);
+
+    map.on(L.Draw.Event.CREATED, function (e) {
+      drawnItems.addLayer(e.layer);
+    });
+
+    function makePinIcon(hexColor) {
+      return L.divIcon({
+        className: "",
+        iconSize: [18, 18],
+        iconAnchor: [9, 18],
+        html: `<div class="pin" style="background:${hexColor}"></div>`
+      });
+    }
+
+    async function geocode(query) {
+      // Nominatim usage note: for real apps, use your own hosted geocoder
+      // or a paid service; and add a proper "User-Agent" on server-side.
+      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (!data.length) return null;
+      return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) };
+    }
+
+    document.getElementById("add").addEventListener("click", async () => {
+      const q = document.getElementById("q").value.trim();
+      const label = document.getElementById("label").value.trim() || q || "Pin";
+      const color = document.getElementById("color").value;
+
+      if (!q) {
+        alert("Type a location first.");
+        return;
+      }
+
+      const pos = await geocode(q);
+      if (!pos) {
+        alert("Location not found.");
+        return;
+      }
+
+      const marker = L.marker([pos.lat, pos.lon], { icon: makePinIcon(color) })
+        .addTo(pinsLayer);
+
+      // Label above pin
+      marker.bindTooltip(label, { permanent: true, direction: "top", offset: [0, -12] });
+
+      map.setView([pos.lat, pos.lon], 12);
+    });
+  </script>
+</body>
+</html>
